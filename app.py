@@ -292,13 +292,13 @@ with h_col2:
       if CLOUD_ACTIVE
       else "🟡 Local Session Mode (Connect Google Sheets Secrets for Cloud Sync)"
   )
-  st.caption(f"Private 5-Partner Executive Aviation Ledger | {status_badge}")
+  st.caption(f" Aviation Ledger | {status_badge}")
 
 # --- NAVIGATION ---
 menu = st.sidebar.radio(
     "Navigation",
     [
-        "📊 Executive Dashboard & Partner Report",
+        "📊 Executive Dashboard Report",
         "💰 Income & Revenue Entry",
         "🧾 Operating Expenses Entry",
         "✏️ Edit / Delete Entries",
