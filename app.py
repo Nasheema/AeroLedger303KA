@@ -215,33 +215,6 @@ if "insurance_df" not in st.session_state:
 if "petty_df" not in st.session_state:
     st.session_state.petty_df = load_sheet("PettyCash", PETTY_COLS)
 
-# --- HEADER ---
-h_col1, h_col2 = st.columns([1, 10])
-with h_col1:
-    st.markdown(AIRCRAFT_SVG, unsafe_allow_html=True)
-with h_col2:
-    st.title("AeroLedger303KA")
-    status_badge = (
-        "🟢 Cloud Google Sheets Sync Active"
-        if CLOUD_ACTIVE
-        else "🟡 Local Session Mode (Connect Google Sheets Secrets for Cloud Sync)"
-    )
-    st.caption(f"Aviation Ledger (USD) | {status_badge}")
-
-# --- NAVIGATION ---
-menu = st.sidebar.radio(
-    "Navigation",
-    [
-        "📊 Executive Dashboard",
-        "💰 Income & Revenue Entry",
-        "🧾 Operating Expenses Entry",
-        "✏️ Edit / Delete Entries",
-        "🛡️ Aircraft Insurance & Alerts",
-        "💵 Petty Cash Tracker",
-        "📂 View & Download Attachments",
-    ],
-)
-
 # --- CALCULATE TOTALS ---
 inc_usd = (
     pd.to_numeric(st.session_state.income_df["USD ($)"], errors="coerce").sum()
@@ -262,6 +235,38 @@ ins_usd = (
 )
 total_out_usd = exp_usd + ins_usd
 net_usd = inc_usd - total_out_usd
+
+# --- HEADER ---
+h_col1, h_col2 = st.columns([1, 10])
+with h_col1:
+    st.markdown(AIRCRAFT_SVG, unsafe_allow_html=True)
+with h_col2:
+    st.title("AeroLedger303KA")
+    status_badge = (
+        "🟢 Cloud Google Sheets Sync Active"
+        if CLOUD_ACTIVE
+        else "🟡 Local Session Mode (Connect Google Sheets Secrets for Cloud Sync)"
+    )
+    st.caption(f"Aviation Ledger (USD) | {status_badge}")
+
+# --- NAVIGATION & SIDEBAR QUICK TOTALS ---
+menu = st.sidebar.radio(
+    "Navigation",
+    [
+        "📊 Executive Dashboard",
+        "💰 Income & Revenue Entry",
+        "🧾 Operating Expenses Entry",
+        "✏️ Edit / Delete Entries",
+        "🛡️ Aircraft Insurance & Alerts",
+        "💵 Petty Cash Tracker",
+        "📂 View & Download Attachments",
+    ],
+)
+
+st.sidebar.markdown("---")
+st.sidebar.caption("Quick Totals (USD)")
+st.sidebar.metric("Total Income", f"${inc_usd:,.2f}")
+st.sidebar.metric("Net Profit", f"${net_usd:,.2f}")
 
 # ==============================================================================
 # 1. EXECUTIVE DASHBOARD
@@ -379,6 +384,40 @@ if menu == "📊 Executive Dashboard":
         style_alternating_months(st.session_state.expense_df),
         use_container_width=True,
     )
+
+    st.markdown("---")
+    st.subheader("📊 Income vs. Expenses Overview & Bottom Summary (USD)")
+    overview_df = pd.DataFrame(
+        {
+            "Type": ["Income", "Expenses"],
+            "USD ($)": [inc_usd, total_out_usd],
+        }
+    ).set_index("Type")
+    st.bar_chart(overview_df)
+
+    petty_bal = (
+        float(
+            pd.to_numeric(
+                st.session_state.petty_df["Balance (USD)"], errors="coerce"
+            ).iloc[-1]
+        )
+        if not st.session_state.petty_df.empty
+        else 0.0
+    )
+
+    summary_table = pd.DataFrame(
+        [
+            {
+                "Income Entries": len(st.session_state.income_df),
+                "Total Income (USD)": f"${inc_usd:,.2f}",
+                "Expense Entries": len(st.session_state.expense_df),
+                "Total Expenses & Insurance (USD)": f"${total_out_usd:,.2f}",
+                "Petty Cash Balance (USD)": f"${petty_bal:,.2f}",
+                "Net Profit (USD)": f"${net_usd:,.2f}",
+            }
+        ]
+    )
+    st.dataframe(summary_table, use_container_width=True, hide_index=True)
 
 # ==============================================================================
 # 2. INCOME & REVENUE ENTRY
@@ -759,3 +798,4 @@ elif menu == "📂 View & Download Attachments":
             )
             if fname.lower().endswith((".png", ".jpg", ".jpeg")):
                 st.image(fbytes, width=300)
+
