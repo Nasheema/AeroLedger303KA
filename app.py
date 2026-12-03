@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import io
 import gspread
 from oauth2client.service_account import ServiceAccountCredentials
@@ -116,7 +116,7 @@ def usd_amount_widget(key_prefix):
     return usd_val
 
 
-# --- 2-COLOR ALTERNATING MONTH STYLING ---
+# --- ALTERNATING MONTH ROW SHADING ---
 def style_alternating_months(df):
     if df.empty or "Date" not in df.columns:
         return df.style
@@ -304,14 +304,36 @@ if menu == "📊 Executive Dashboard":
             st.bar_chart(cat_summary.set_index("Category"))
 
     st.markdown("---")
-    st.subheader("📤 Generate Weekly / Monthly Backup Report")
-    rep_col1, rep_col2 = st.columns(2)
+    st.subheader("📤 Generate Weekly, Monthly & Yearly Backup Report")
     today_date = date.today()
+    report_period = st.selectbox(
+        "Report Period",
+        ["Custom Range", "Weekly", "Monthly", "Yearly"],
+    )
+
+    if report_period == "Weekly":
+        default_from = today_date - timedelta(days=6)
+        default_to = today_date
+    elif report_period == "Monthly":
+        default_from = today_date.replace(day=1)
+        default_to = today_date
+    elif report_period == "Yearly":
+        default_from = today_date.replace(month=1, day=1)
+        default_to = today_date
+    else:
+        default_from = today_date.replace(day=1)
+        default_to = today_date
+
+    rep_col1, rep_col2 = st.columns(2)
     start_filter = rep_col1.date_input(
-        "Report From Date", value=today_date.replace(day=1)
+        "Report From Date",
+        value=default_from,
+        key=f"rep_from_{report_period}",
     )
     end_filter = rep_col2.date_input(
-        "Report To Date", value=today_date
+        "Report To Date",
+        value=default_to,
+        key=f"rep_to_{report_period}",
     )
 
     inc_export = st.session_state.income_df.copy()
@@ -341,18 +363,18 @@ if menu == "📊 Executive Dashboard":
     st.download_button(
         label="📥 Download Complete Excel Backup (.xlsx)",
         data=excel_buffer.getvalue(),
-        file_name=f"AeroLedger303KA_Report_{start_filter}_to_{end_filter}.xlsx",
+        file_name=f"AeroLedger303KA_{report_period}_Report_{start_filter}_to_{end_filter}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         use_container_width=True,
     )
 
-    st.subheader("Chronological Income Ledger (2-Color Month Coding)")
+    st.subheader("Income Ledger")
     st.dataframe(
         style_alternating_months(st.session_state.income_df),
         use_container_width=True,
     )
 
-    st.subheader("Chronological Expenses Ledger (2-Color Month Coding)")
+    st.subheader("Expenses Ledger")
     st.dataframe(
         style_alternating_months(st.session_state.expense_df),
         use_container_width=True,
@@ -407,7 +429,7 @@ elif menu == "💰 Income & Revenue Entry":
         )
         st.success("Income saved in USD and sorted chronologically!")
 
-    st.subheader("Recorded Income (Alternating Month Colors)")
+    st.subheader("Recorded Income")
     st.dataframe(
         style_alternating_months(st.session_state.income_df),
         use_container_width=True,
@@ -554,7 +576,7 @@ elif menu == "🧾 Operating Expenses Entry":
         )
         st.success("Expense saved in USD and sorted chronologically!")
 
-    st.subheader("Recorded Expenses (Alternating Month Colors)")
+    st.subheader("Recorded Expenses")
     st.dataframe(
         style_alternating_months(st.session_state.expense_df),
         use_container_width=True,
