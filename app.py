@@ -499,13 +499,16 @@ elif menu == "🧾 Operating Expenses Entry":
         agent_branch = p3.text_input("Agent / Branch Name (e.g., Puma JNIA / HQ)")
         sub_detail = f"{card_txn_type} ({liters} L)"
     elif category == "Aircraft Fuel":
-        sub_choice = st.selectbox(
+        f1, f2, f3 = st.columns(3)
+        sub_choice = f1.selectbox(
             "Fuel Type & Top-Up",
             ["Jet A-1 Uplift", "Avgas Uplift", "Fuel Card Top-Up"],
         )
-        liters = st.number_input("Fuel Quantity (Liters)", min_value=0.0, step=10.0)
+        liters = f2.number_input("Fuel Quantity (Liters)", min_value=0.0, step=10.0)
+        fuel_route = f3.text_input("Route (e.g., DAR - JRO - DAR)")
         agent_branch = st.text_input("Agent / Branch / Supplier")
-        sub_detail = f"{sub_choice} ({liters} L)"
+        route_str = f" | Route: {fuel_route.strip()}" if fuel_route.strip() else ""
+        sub_detail = f"{sub_choice} ({liters} L){route_str}"
     elif category == "Maintenance & Spare Parts":
         sub_detail = st.selectbox(
             "Maintenance Subsection",
