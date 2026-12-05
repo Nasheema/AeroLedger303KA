@@ -5,6 +5,9 @@ from oauth2client.service_account import ServiceAccountCredentials
 import pandas as pd
 import streamlit as st
 
+# --- DEFAULT CURRENCY RATE (TSH divided by 2.650 to get USD) ---
+DEFAULT_TSH_PER_USD = 2.650
+
 # --- CUSTOM EMERALD & GOLD SMALL AIRCRAFT SVG ICON ---
 AIRCRAFT_SVG = """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="60" height="60">
@@ -108,17 +111,52 @@ def sync_sheet(tab_name, df):
     return df
 
 
-# --- USD AMOUNT INPUT HELPER ---
+# --- TSH + AUTO-CONVERTED USD AMOUNT INPUT HELPER ---
 def usd_amount_widget(key_prefix):
-    st.markdown("##### 💵 Amount (USD)")
-    usd_val = st.number_input(
-        "Amount in USD ($)",
+    st.markdown("##### 💵 Amount (TSH ÷ 2.650 → Auto USD)")
+    c_tsh, c_rate, c_usd = st.columns([2, 1, 1.5])
+
+    tsh_val = c_tsh.number_input(
+        "Amount in TSH",
         min_value=0.0,
-        step=10.0,
-        format="%.2f",
-        key=f"{key_prefix}_usd_amt",
+        step=50000.0,
+        format="%.0f",
+        key=f"{key_prefix}_tsh_amt",
     )
-    return usd_val
+    rate_val = c_rate.number_input(
+        "Divisor (TSH / 2.650)",
+        min_value=0.001,
+        value=DEFAULT_TSH_PER_USD,
+        step=0.05,
+        format="%.3f",
+        key=f"{key_prefix}_fx_rate",
+    )
+
+    auto_usd = round(tsh_val / rate_val, 2) if rate_val > 0 else 0.0
+
+    manual_usd_override = c_usd.checkbox(
+        "Enter USD manually",
+        value=False,
+        key=f"{key_prefix}_usd_manual_chk",
+    )
+
+    if manual_usd_override:
+        usd_val = st.number_input(
+            "Manual Amount in USD ($)",
+            min_value=0.0,
+            value=auto_usd,
+            step=10.0,
+            format="%.2f",
+            key=f"{key_prefix}_usd_manual_val",
+        )
+    else:
+        usd_val = auto_usd
+        st.caption(
+            f"Auto-calculated USD: **{format_usd(usd_val)}** "
+            f"(TSH {tsh_val:,.0f} ÷ {rate_val:.3f})"
+        )
+
+    return usd_val, tsh_val
 
 
 # --- ALTERNATING MONTH ROW SHADING ---
@@ -410,7 +448,7 @@ if menu == "📊 Executive Dashboard":
 # 2. INCOME & REVENUE ENTRY
 # ==============================================================================
 elif menu == "💰 Income & Revenue Entry":
-    st.header("💰 Add Income / Charter Revenue (USD)")
+    st.header("💰 Add Income / Charter Revenue (TSH → USD)")
     c1, c2, c3, c4 = st.columns(4)
     now_dt = datetime.now()
     entry_date = c1.date_input("Transaction Date", value=now_dt.date())
@@ -431,17 +469,22 @@ elif menu == "💰 Income & Revenue Entry":
     )
     client = st.text_input("Client / Charter Broker Name")
 
-    u_val = usd_amount_widget("inc")
+    u_val, tsh_val = usd_amount_widget("inc")
     att_str = attachment_widget("inc")
 
     if st.button("💾 Save Income Entry", use_container_width=True):
+        client_display = (
+            f"{client} (TSH {tsh_val:,.0f})"
+            if client and tsh_val > 0
+            else (f"TSH {tsh_val:,.0f}" if tsh_val > 0 else client)
+        )
         new_row = pd.DataFrame(
             [[
                 str(entry_date),
                 entry_time.strftime("%H:%M"),
                 aircraft,
                 source,
-                client,
+                client_display,
                 round(u_val, 2),
                 att_str,
             ]],
@@ -453,7 +496,9 @@ elif menu == "💰 Income & Revenue Entry":
         st.session_state.income_df = sync_sheet(
             "Income", st.session_state.income_df
         )
-        st.success("Income saved in USD and sorted chronologically!")
+        st.success(
+            f"Income saved: TSH {tsh_val:,.0f} → {format_usd(round(u_val, 2))}!"
+        )
 
     st.subheader("Recorded Income")
     st.dataframe(
@@ -465,7 +510,7 @@ elif menu == "💰 Income & Revenue Entry":
 # 3. OPERATING EXPENSES ENTRY
 # ==============================================================================
 elif menu == "🧾 Operating Expenses Entry":
-    st.header("🧾 Add Operating Expense (USD)")
+    st.header("🧾 Add Operating Expense (TSH → USD)")
 
     c1, c2, c3 = st.columns(3)
     now_dt = datetime.now()
@@ -580,16 +625,19 @@ elif menu == "🧾 Operating Expenses Entry":
         "Aircraft Registration or Office / Card Reference (e.g., 5H-XXX / Puma Card #)"
     )
 
-    u_val = usd_amount_widget("exp")
+    u_val, tsh_val = usd_amount_widget("exp")
     att_str = attachment_widget("exp")
 
     if st.button("💾 Save Expense Entry", use_container_width=True):
+        final_sub_detail = (
+            f"{sub_detail} | TSH {tsh_val:,.0f}" if tsh_val > 0 else sub_detail
+        )
         new_row = pd.DataFrame(
             [[
                 str(exp_date),
                 exp_time.strftime("%H:%M"),
                 category,
-                sub_detail,
+                final_sub_detail,
                 ac_or_prop,
                 agent_branch,
                 round(u_val, 2),
@@ -603,7 +651,9 @@ elif menu == "🧾 Operating Expenses Entry":
         st.session_state.expense_df = sync_sheet(
             "Expenses", st.session_state.expense_df
         )
-        st.success("Expense saved in USD and sorted chronologically!")
+        st.success(
+            f"Expense saved: TSH {tsh_val:,.0f} → {format_usd(round(u_val, 2))}!"
+        )
 
     st.subheader("Recorded Expenses")
     st.dataframe(
@@ -693,7 +743,7 @@ elif menu == "✏️ Edit / Delete Entries":
 # 5. AIRCRAFT INSURANCE & RENEWAL ALERTS
 # ==============================================================================
 elif menu == "🛡️ Aircraft Insurance & Alerts":
-    st.header("🛡️ Aircraft Insurance Policies & Renewal Alerts (USD)")
+    st.header("🛡️ Aircraft Insurance Policies & Renewal Alerts (TSH → USD)")
     c1, c2 = st.columns(2)
     ac = c1.text_input("Aircraft Registration")
     insurer = c2.text_input("Insurance Company")
@@ -701,14 +751,19 @@ elif menu == "🛡️ Aircraft Insurance & Alerts":
     s_date = c3.date_input("Policy Start Date")
     e_date = c4.date_input("Policy End Date (Renewal Due)")
 
-    u_val = usd_amount_widget("ins")
+    u_val, tsh_val = usd_amount_widget("ins")
     att_str = attachment_widget("ins")
 
     if st.button("💾 Save Insurance Policy", use_container_width=True):
+        insurer_display = (
+            f"{insurer} (TSH {tsh_val:,.0f})"
+            if insurer and tsh_val > 0
+            else (f"TSH {tsh_val:,.0f}" if tsh_val > 0 else insurer)
+        )
         new_row = pd.DataFrame(
             [[
                 ac,
-                insurer,
+                insurer_display,
                 str(s_date),
                 str(e_date),
                 round(u_val, 2),
@@ -722,7 +777,9 @@ elif menu == "🛡️ Aircraft Insurance & Alerts":
         st.session_state.insurance_df = sync_sheet(
             "Insurance", st.session_state.insurance_df
         )
-        st.success("Insurance policy saved in USD!")
+        st.success(
+            f"Insurance policy saved: TSH {tsh_val:,.0f} → {format_usd(round(u_val, 2))}!"
+        )
 
     st.dataframe(st.session_state.insurance_df, use_container_width=True)
 
@@ -730,7 +787,7 @@ elif menu == "🛡️ Aircraft Insurance & Alerts":
 # 6. PETTY CASH TRACKER
 # ==============================================================================
 elif menu == "💵 Petty Cash Tracker":
-    st.header("💵 Petty Cash Flow (USD)")
+    st.header("💵 Petty Cash Flow (TSH → USD)")
     c1, c2, c3 = st.columns(3)
     now_dt = datetime.now()
     p_date = c1.date_input("Date")
@@ -738,9 +795,30 @@ elif menu == "💵 Petty Cash Tracker":
         "Time", value=now_dt.time().replace(microsecond=0)
     )
     p_desc = c3.text_input("Description")
+
+    c_rate_p, _ = st.columns([1, 3])
+    petty_rate = c_rate_p.number_input(
+        "Divisor (TSH / 2.650)",
+        min_value=0.001,
+        value=DEFAULT_TSH_PER_USD,
+        step=0.05,
+        format="%.3f",
+        key="petty_fx_rate",
+    )
+
     c4, c5 = st.columns(2)
-    inflow = c4.number_input("Cash Inflow (USD)", min_value=0.0, step=10.0)
-    outflow = c5.number_input("Cash Outflow (USD)", min_value=0.0, step=10.0)
+    inflow_tsh = c4.number_input(
+        "Cash Inflow (TSH)", min_value=0.0, step=50000.0, format="%.0f"
+    )
+    outflow_tsh = c5.number_input(
+        "Cash Outflow (TSH)", min_value=0.0, step=50000.0, format="%.0f"
+    )
+
+    inflow = round(inflow_tsh / petty_rate, 2) if petty_rate > 0 else 0.0
+    outflow = round(outflow_tsh / petty_rate, 2) if petty_rate > 0 else 0.0
+    st.caption(
+        f"Converted Inflow: **{format_usd(inflow)}** | Converted Outflow: **{format_usd(outflow)}**"
+    )
 
     if st.button("💾 Add Petty Cash Entry"):
         prev_bal = (
@@ -748,9 +826,21 @@ elif menu == "💵 Petty Cash Tracker":
             if not st.session_state.petty_df.empty
             else 0.0
         )
-        new_bal = prev_bal + inflow - outflow
+        new_bal = round(prev_bal + inflow - outflow, 2)
+        desc_with_tsh = (
+            f"{p_desc} (In: TSH {inflow_tsh:,.0f}, Out: TSH {outflow_tsh:,.0f})"
+            if (inflow_tsh > 0 or outflow_tsh > 0)
+            else p_desc
+        )
         new_row = pd.DataFrame(
-            [[str(p_date), p_time.strftime("%H:%M"), p_desc, inflow, outflow, new_bal]],
+            [[
+                str(p_date),
+                p_time.strftime("%H:%M"),
+                desc_with_tsh,
+                inflow,
+                outflow,
+                new_bal,
+            ]],
             columns=PETTY_COLS,
         )
         st.session_state.petty_df = pd.concat(
@@ -759,7 +849,7 @@ elif menu == "💵 Petty Cash Tracker":
         st.session_state.petty_df = sync_sheet(
             "PettyCash", st.session_state.petty_df
         )
-        st.success("Petty cash updated!")
+        st.success("Petty cash updated in USD!")
 
     st.dataframe(
         style_alternating_months(st.session_state.petty_df),
