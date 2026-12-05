@@ -5,8 +5,8 @@ from oauth2client.service_account import ServiceAccountCredentials
 import pandas as pd
 import streamlit as st
 
-# --- DEFAULT CURRENCY RATE (TSH divided by 2.650 to get USD) ---
-DEFAULT_TSH_PER_USD = 2.650
+# --- DEFAULT CURRENCY RATE (TSH per 1 USD) ---
+DEFAULT_TSH_PER_USD = 2650.0
 
 # --- CUSTOM EMERALD & GOLD SMALL AIRCRAFT SVG ICON ---
 AIRCRAFT_SVG = """
@@ -113,7 +113,7 @@ def sync_sheet(tab_name, df):
 
 # --- TSH + AUTO-CONVERTED USD AMOUNT INPUT HELPER ---
 def usd_amount_widget(key_prefix):
-    st.markdown("##### 💵 Amount (TSH ÷ 2.650 → Auto USD)")
+    st.markdown("##### 💵 Amount (TSH → Auto USD)")
     c_tsh, c_rate, c_usd = st.columns([2, 1, 1.5])
 
     tsh_val = c_tsh.number_input(
@@ -124,11 +124,11 @@ def usd_amount_widget(key_prefix):
         key=f"{key_prefix}_tsh_amt",
     )
     rate_val = c_rate.number_input(
-        "Divisor (TSH / 2.650)",
-        min_value=0.001,
+        "Rate (TSH / $1)",
+        min_value=1.0,
         value=DEFAULT_TSH_PER_USD,
-        step=0.05,
-        format="%.3f",
+        step=50.0,
+        format="%.0f",
         key=f"{key_prefix}_fx_rate",
     )
 
@@ -153,7 +153,7 @@ def usd_amount_widget(key_prefix):
         usd_val = auto_usd
         st.caption(
             f"Auto-calculated USD: **{format_usd(usd_val)}** "
-            f"(TSH {tsh_val:,.0f} ÷ {rate_val:.3f})"
+            f"(approx. **${round(usd_val):,}**) at {rate_val:,.0f} TSH/$1"
         )
 
     return usd_val, tsh_val
@@ -798,11 +798,11 @@ elif menu == "💵 Petty Cash Tracker":
 
     c_rate_p, _ = st.columns([1, 3])
     petty_rate = c_rate_p.number_input(
-        "Divisor (TSH / 2.650)",
-        min_value=0.001,
+        "Rate (TSH / $1)",
+        min_value=1.0,
         value=DEFAULT_TSH_PER_USD,
-        step=0.05,
-        format="%.3f",
+        step=50.0,
+        format="%.0f",
         key="petty_fx_rate",
     )
 
