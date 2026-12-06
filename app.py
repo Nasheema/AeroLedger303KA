@@ -87,7 +87,7 @@ def load_sheet(tab_name, cols):
                 for c in cols:
                     if c not in df.columns:
                         df[c] = ""
-                return df[cols]
+                return df[cols].reset_index(drop=True)
         except Exception:
             pass
     return pd.DataFrame(columns=cols)
@@ -108,7 +108,7 @@ def sync_sheet(tab_name, df):
             ws.update([df.columns.tolist()] + df.astype(str).values.tolist())
         except Exception as e:
             st.error(f"Cloud sync warning ({tab_name}): {e}")
-    return df
+    return df.reset_index(drop=True)
 
 
 # --- TSH + AUTO-CONVERTED USD AMOUNT INPUT HELPER ---
@@ -688,9 +688,9 @@ elif menu == "🧾 Operating Expenses Entry":
 elif menu == "✏️ Edit / Delete Entries":
     st.header("✏️ Edit or Delete Existing Transactions")
     st.info(
-        "Choose a ledger and select a transaction from the dropdown below to"
-        " load its details immediately. Changes automatically re-sort"
-        " chronologically and sync to Google Sheets."
+        "Select a ledger, pick the entry Date and Time of entry, and update or"
+        " delete the exact row. Changes automatically re-sort chronologically"
+        " and sync to Google Sheets."
     )
 
     target_ledger = st.selectbox(
@@ -700,15 +700,15 @@ elif menu == "✏️ Edit / Delete Entries":
     )
 
     if target_ledger == "Expenses Ledger":
-        df_edit = st.session_state.expense_df.copy()
+        df_edit = st.session_state.expense_df.reset_index(drop=True).copy()
         tab_key = "Expenses"
         state_key = "expense_df"
     elif target_ledger == "Income Ledger":
-        df_edit = st.session_state.income_df.copy()
+        df_edit = st.session_state.income_df.reset_index(drop=True).copy()
         tab_key = "Income"
         state_key = "income_df"
     else:
-        df_edit = st.session_state.insurance_df.copy()
+        df_edit = st.session_state.insurance_df.reset_index(drop=True).copy()
         tab_key = "Insurance"
         state_key = "insurance_df"
 
@@ -717,26 +717,56 @@ elif menu == "✏️ Edit / Delete Entries":
     else:
         st.dataframe(style_alternating_months(df_edit), use_container_width=True)
 
-        def format_row_option(idx):
-            r = df_edit.loc[idx]
-            d_txt = r.get("Date", r.get("Start Date", ""))
-            label_txt = (
-                r.get("Subsection / Details")
-                or r.get("Source")
-                or r.get("Insurer")
-                or ""
-            )
-            amt_txt = r.get("USD ($)", "")
-            return f"Row #{idx} — {d_txt} | {label_txt} | ${amt_txt}"
-
-        row_idx = st.selectbox(
-            "Select Transaction to Edit or Delete",
-            options=list(range(len(df_edit))),
-            format_func=format_row_option,
-            key=f"edit_row_select_{tab_key}",
+        date_col = "Date" if "Date" in df_edit.columns else "Start Date"
+        available_dates = sorted(
+            [str(d) for d in df_edit[date_col].dropna().unique() if str(d).strip()],
+            reverse=True,
         )
 
-        st.subheader(f"Editing Row #{row_idx}")
+        f_col1, f_col2 = st.columns([1, 2])
+        selected_date_filter = f_col1.selectbox(
+            "Filter by Date of Entry",
+            options=["All Dates"] + available_dates,
+            key=f"edit_date_filter_{tab_key}",
+        )
+
+        if selected_date_filter == "All Dates":
+            candidate_indices = list(range(len(df_edit)))
+        else:
+            candidate_indices = [
+                int(i)
+                for i in df_edit.index[df_edit[date_col].astype(str) == selected_date_filter].tolist()
+            ]
+            if not candidate_indices:
+                candidate_indices = list(range(len(df_edit)))
+
+        def format_datetime_entry(idx):
+            r = df_edit.loc[idx]
+            d_txt = str(r.get(date_col, ""))
+            t_txt = str(r.get("Time", "")).strip()
+            dt_label = f"{d_txt} @ {t_txt}" if t_txt else d_txt
+            detail_txt = (
+                str(r.get("Subsection / Details", ""))
+                or str(r.get("Source", ""))
+                or str(r.get("Insurer", ""))
+            )
+            route_or_ac = (
+                str(r.get("Route", ""))
+                or str(r.get("Aircraft / Property", ""))
+                or str(r.get("Aircraft", ""))
+            )
+            amt_txt = str(r.get("USD ($)", ""))
+            extra = f" ({route_or_ac})" if route_or_ac else ""
+            return f"{dt_label} — {detail_txt}{extra} | ${amt_txt}"
+
+        row_idx = f_col2.selectbox(
+            "Select Date & Time of Entry to Edit",
+            options=candidate_indices,
+            format_func=format_datetime_entry,
+            key=f"edit_dt_select_{tab_key}_{selected_date_filter}",
+        )
+
+        st.subheader(f"Editing Entry: {format_datetime_entry(row_idx)}")
         updated_values = {}
         for col_name in df_edit.columns.tolist():
             current_val = str(df_edit.loc[row_idx, col_name])
@@ -767,7 +797,7 @@ elif menu == "✏️ Edit / Delete Entries":
             for k, v in updated_values.items():
                 df_edit.loc[row_idx, k] = v
             st.session_state[state_key] = sync_sheet(tab_key, df_edit)
-            st.success("Row updated and re-sorted chronologically!")
+            st.success("Entry updated and re-sorted chronologically!")
             st.rerun()
 
         if b2.button("🗑️ Delete This Entry Permanently", use_container_width=True):
