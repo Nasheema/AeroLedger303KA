@@ -683,94 +683,56 @@ elif menu == "🧾 Operating Expenses Entry":
     )
 
 # ==============================================================================
-# 4. EDIT OR DELETE ANY ENTRY
+# 4. EDIT OR DELETE INCOME & EXPENSES BY ROW NUMBER
 # ==============================================================================
 elif menu == "✏️ Edit / Delete Entries":
-    st.header("✏️ Edit or Delete Existing Transactions")
+    st.header("✏️ Edit or Delete Income & Expenses by Row Number")
     st.info(
-        "Select a ledger, pick the entry Date and Time of entry, and update or"
-        " delete the exact row. Changes automatically re-sort chronologically"
-        " and sync to Google Sheets."
+        "Choose Income Ledger or Expenses Ledger, check the Row # in the table"
+        " below, and enter the Row # to edit or delete."
     )
 
     target_ledger = st.selectbox(
-        "Choose Ledger to Edit",
-        ["Expenses Ledger", "Income Ledger", "Insurance Policies"],
+        "Choose Ledger",
+        ["Income Ledger", "Expenses Ledger"],
         key="edit_target_ledger",
     )
 
-    if target_ledger == "Expenses Ledger":
-        df_edit = st.session_state.expense_df.reset_index(drop=True).copy()
-        tab_key = "Expenses"
-        state_key = "expense_df"
-    elif target_ledger == "Income Ledger":
+    if target_ledger == "Income Ledger":
         df_edit = st.session_state.income_df.reset_index(drop=True).copy()
         tab_key = "Income"
         state_key = "income_df"
     else:
-        df_edit = st.session_state.insurance_df.reset_index(drop=True).copy()
-        tab_key = "Insurance"
-        state_key = "insurance_df"
+        df_edit = st.session_state.expense_df.reset_index(drop=True).copy()
+        tab_key = "Expenses"
+        state_key = "expense_df"
 
     if df_edit.empty:
-        st.warning("No entries recorded in this ledger yet.")
+        st.warning(f"No entries recorded in {target_ledger} yet.")
     else:
-        st.dataframe(style_alternating_months(df_edit), use_container_width=True)
-
-        date_col = "Date" if "Date" in df_edit.columns else "Start Date"
-        available_dates = sorted(
-            [str(d) for d in df_edit[date_col].dropna().unique() if str(d).strip()],
-            reverse=True,
+        display_df = df_edit.copy()
+        display_df.insert(0, "Row #", range(1, len(display_df) + 1))
+        st.dataframe(
+            style_alternating_months(display_df),
+            use_container_width=True,
+            hide_index=True,
         )
 
-        f_col1, f_col2 = st.columns([1, 2])
-        selected_date_filter = f_col1.selectbox(
-            "Filter by Date of Entry",
-            options=["All Dates"] + available_dates,
-            key=f"edit_date_filter_{tab_key}",
+        row_num = st.number_input(
+            "Enter Row # to Edit or Delete",
+            min_value=1,
+            max_value=len(df_edit),
+            value=1,
+            step=1,
+            key=f"row_num_input_{tab_key}",
         )
+        row_idx = int(row_num) - 1
 
-        if selected_date_filter == "All Dates":
-            candidate_indices = list(range(len(df_edit)))
-        else:
-            candidate_indices = [
-                int(i)
-                for i in df_edit.index[df_edit[date_col].astype(str) == selected_date_filter].tolist()
-            ]
-            if not candidate_indices:
-                candidate_indices = list(range(len(df_edit)))
-
-        def format_datetime_entry(idx):
-            r = df_edit.loc[idx]
-            d_txt = str(r.get(date_col, ""))
-            t_txt = str(r.get("Time", "")).strip()
-            dt_label = f"{d_txt} @ {t_txt}" if t_txt else d_txt
-            detail_txt = (
-                str(r.get("Subsection / Details", ""))
-                or str(r.get("Source", ""))
-                or str(r.get("Insurer", ""))
-            )
-            route_or_ac = (
-                str(r.get("Route", ""))
-                or str(r.get("Aircraft / Property", ""))
-                or str(r.get("Aircraft", ""))
-            )
-            amt_txt = str(r.get("USD ($)", ""))
-            extra = f" ({route_or_ac})" if route_or_ac else ""
-            return f"{dt_label} — {detail_txt}{extra} | ${amt_txt}"
-
-        row_idx = f_col2.selectbox(
-            "Select Date & Time of Entry to Edit",
-            options=candidate_indices,
-            format_func=format_datetime_entry,
-            key=f"edit_dt_select_{tab_key}_{selected_date_filter}",
-        )
-
-        st.subheader(f"Editing Entry: {format_datetime_entry(row_idx)}")
+        st.subheader(f"Editing Row #{row_num}")
         updated_values = {}
         for col_name in df_edit.columns.tolist():
             current_val = str(df_edit.loc[row_idx, col_name])
-            w_key = f"ed_{tab_key}_{row_idx}_{col_name}"
+            w_key = f"ed_{tab_key}_{row_num}_{col_name}"
             if col_name in ["Date", "Start Date", "End Date"]:
                 try:
                     d_obj = pd.to_datetime(current_val).date()
@@ -797,13 +759,13 @@ elif menu == "✏️ Edit / Delete Entries":
             for k, v in updated_values.items():
                 df_edit.loc[row_idx, k] = v
             st.session_state[state_key] = sync_sheet(tab_key, df_edit)
-            st.success("Entry updated and re-sorted chronologically!")
+            st.success(f"Row #{row_num} updated and synced to Google Sheets!")
             st.rerun()
 
         if b2.button("🗑️ Delete This Entry Permanently", use_container_width=True):
             df_edit = df_edit.drop(index=row_idx).reset_index(drop=True)
             st.session_state[state_key] = sync_sheet(tab_key, df_edit)
-            st.warning("Entry deleted.")
+            st.warning(f"Row #{row_num} deleted and synced to Google Sheets.")
             st.rerun()
 
 # ==============================================================================
@@ -945,8 +907,4 @@ elif menu == "📂 View & Download Attachments":
             )
             if fname.lower().endswith((".png", ".jpg", ".jpeg")):
                 st.image(fbytes, width=300)
-        
-
-
-    
     
