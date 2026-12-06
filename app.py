@@ -218,6 +218,7 @@ INCOME_COLS = [
     "Time",
     "Aircraft",
     "Source",
+    "Route",
     "Client",
     "USD ($)",
     "Attachments",
@@ -467,7 +468,9 @@ elif menu == "💰 Income & Revenue Entry":
             "Other Revenue",
         ],
     )
-    client = st.text_input("Client / Charter Broker Name")
+    r_col1, r_col2 = st.columns(2)
+    route = r_col1.text_input("Route (e.g., DAR - JRO - DAR)")
+    client = r_col2.text_input("Client / Charter Broker Name")
 
     u_val, tsh_val = usd_amount_widget("inc")
     att_str = attachment_widget("inc")
@@ -484,6 +487,7 @@ elif menu == "💰 Income & Revenue Entry":
                 entry_time.strftime("%H:%M"),
                 aircraft,
                 source,
+                route.strip(),
                 client_display,
                 round(u_val, 2),
                 att_str,
@@ -569,7 +573,7 @@ elif menu == "🧾 Operating Expenses Entry":
         )
         agent_branch = st.text_input("MRO / Agent / Branch")
     elif category == "Crew Salaries & Night Stop Allowances":
-        sub_detail = st.selectbox(
+        crew_sub = st.selectbox(
             "Crew Subsection",
             [
                 "Pilot Base Salary",
@@ -579,7 +583,23 @@ elif menu == "🧾 Operating Expenses Entry":
                 "Engineer / Ground Staff Salary",
             ],
         )
-        agent_branch = st.text_input("Base / Branch / Crew Name")
+        if crew_sub == "Night Stop Allowance":
+            ns1, ns2 = st.columns(2)
+            hotel_place = ns1.text_input("Hotel / Place")
+            crew_name = ns2.text_input("Crew Name")
+            ns3, ns4 = st.columns(2)
+            crew_location = ns3.text_input("Location")
+            room_nights = ns4.number_input(
+                "Number of Room Nights", min_value=1, step=1, key="ns_room_nights"
+            )
+            agent_branch = st.text_input("Hotel / Base / Branch", value=hotel_place)
+            sub_detail = (
+                f"Night Stop Allowance ({room_nights} nights) - {crew_name} | "
+                f"Hotel: {hotel_place} | Location: {crew_location}"
+            )
+        else:
+            sub_detail = crew_sub
+            agent_branch = st.text_input("Base / Branch / Crew Name")
     elif category == "Hotel for Staff":
         nights = st.number_input("Number of Room Nights", min_value=1, step=1)
         staff_names = st.text_input("Staff / Crew Names & Location")
@@ -591,6 +611,7 @@ elif menu == "🧾 Operating Expenses Entry":
             [
                 "Landing Fee",
                 "Aircraft Parking Fee",
+                "Landing Fee + Parking Fee",
                 "Departure Tax for Passengers",
                 "Ground Handling / Ramp Fee",
             ],
@@ -667,13 +688,15 @@ elif menu == "🧾 Operating Expenses Entry":
 elif menu == "✏️ Edit / Delete Entries":
     st.header("✏️ Edit or Delete Existing Transactions")
     st.info(
-        "Select a ledger below to modify any field or delete a row. Changes"
-        " automatically re-sort chronologically and sync to Google Sheets."
+        "Choose a ledger and select a transaction from the dropdown below to"
+        " load its details immediately. Changes automatically re-sort"
+        " chronologically and sync to Google Sheets."
     )
 
     target_ledger = st.selectbox(
         "Choose Ledger to Edit",
         ["Expenses Ledger", "Income Ledger", "Insurance Policies"],
+        key="edit_target_ledger",
     )
 
     if target_ledger == "Expenses Ledger":
@@ -693,24 +716,38 @@ elif menu == "✏️ Edit / Delete Entries":
         st.warning("No entries recorded in this ledger yet.")
     else:
         st.dataframe(style_alternating_months(df_edit), use_container_width=True)
-        row_idx = st.number_input(
-            "Select Row Number to Edit or Delete (0 is first row)",
-            min_value=0,
-            max_value=len(df_edit) - 1,
-            step=1,
+
+        def format_row_option(idx):
+            r = df_edit.loc[idx]
+            d_txt = r.get("Date", r.get("Start Date", ""))
+            label_txt = (
+                r.get("Subsection / Details")
+                or r.get("Source")
+                or r.get("Insurer")
+                or ""
+            )
+            amt_txt = r.get("USD ($)", "")
+            return f"Row #{idx} — {d_txt} | {label_txt} | ${amt_txt}"
+
+        row_idx = st.selectbox(
+            "Select Transaction to Edit or Delete",
+            options=list(range(len(df_edit))),
+            format_func=format_row_option,
+            key=f"edit_row_select_{tab_key}",
         )
 
         st.subheader(f"Editing Row #{row_idx}")
         updated_values = {}
         for col_name in df_edit.columns.tolist():
             current_val = str(df_edit.loc[row_idx, col_name])
+            w_key = f"ed_{tab_key}_{row_idx}_{col_name}"
             if col_name in ["Date", "Start Date", "End Date"]:
                 try:
                     d_obj = pd.to_datetime(current_val).date()
                 except Exception:
                     d_obj = date.today()
                 updated_values[col_name] = str(
-                    st.date_input(f"Edit {col_name}", value=d_obj, key=f"ed_{col_name}")
+                    st.date_input(f"Edit {col_name}", value=d_obj, key=w_key)
                 )
             elif col_name == "USD ($)":
                 try:
@@ -718,11 +755,11 @@ elif menu == "✏️ Edit / Delete Entries":
                 except Exception:
                     f_val = 0.0
                 updated_values[col_name] = st.number_input(
-                    f"Edit {col_name}", value=f_val, format="%.2f", key=f"ed_{col_name}"
+                    f"Edit {col_name}", value=f_val, format="%.2f", key=w_key
                 )
             else:
                 updated_values[col_name] = st.text_input(
-                    f"Edit {col_name}", value=current_val, key=f"ed_{col_name}"
+                    f"Edit {col_name}", value=current_val, key=w_key
                 )
 
         b1, b2 = st.columns(2)
@@ -878,3 +915,8 @@ elif menu == "📂 View & Download Attachments":
             )
             if fname.lower().endswith((".png", ".jpg", ".jpeg")):
                 st.image(fbytes, width=300)
+        
+
+
+    
+    
