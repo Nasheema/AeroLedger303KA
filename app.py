@@ -5,9 +5,6 @@ from oauth2client.service_account import ServiceAccountCredentials
 import pandas as pd
 import streamlit as st
 
-# --- DEFAULT CURRENCY RATE (TSH per 1 USD) ---
-DEFAULT_TSH_PER_USD = 2650.0
-
 # --- CUSTOM EMERALD & GOLD SMALL AIRCRAFT SVG ICON ---
 AIRCRAFT_SVG = """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="60" height="60">
@@ -18,7 +15,7 @@ AIRCRAFT_SVG = """
 """
 
 st.set_page_config(
-    page_title="AeroLedger303KA",
+    page_title="AeroLedger303",
     page_icon="✈️",
     layout="wide",
 )
@@ -43,7 +40,7 @@ if not st.session_state.authenticated:
             unsafe_allow_html=True,
         )
         st.markdown(
-            "<h2 style='text-align:center; color:#065F46;'>AeroLedger303KA</h2>",
+            "<h2 style='text-align:center; color:#065F46;'>AeroLedger303</h2>",
             unsafe_allow_html=True,
         )
         st.info("Private Executive Financial Suite — Authorized Entry Only")
@@ -111,52 +108,16 @@ def sync_sheet(tab_name, df):
     return df.reset_index(drop=True)
 
 
-# --- TSH + AUTO-CONVERTED USD AMOUNT INPUT HELPER ---
-def usd_amount_widget(key_prefix):
-    st.markdown("##### 💵 Amount (TSH → Auto USD)")
-    c_tsh, c_rate, c_usd = st.columns([2, 1, 1.5])
-
-    tsh_val = c_tsh.number_input(
-        "Amount in TSH",
+# --- USD AMOUNT INPUT HELPER ---
+def usd_amount_widget(key_prefix, label="Amount in USD ($)"):
+    usd_val = st.number_input(
+        label,
         min_value=0.0,
-        step=50000.0,
-        format="%.0f",
-        key=f"{key_prefix}_tsh_amt",
-    )
-    rate_val = c_rate.number_input(
-        "Rate (TSH / $1)",
-        min_value=1.0,
-        value=DEFAULT_TSH_PER_USD,
         step=50.0,
-        format="%.0f",
-        key=f"{key_prefix}_fx_rate",
+        format="%.2f",
+        key=f"{key_prefix}_usd_amt",
     )
-
-    auto_usd = round(tsh_val / rate_val, 2) if rate_val > 0 else 0.0
-
-    manual_usd_override = c_usd.checkbox(
-        "Enter USD manually",
-        value=False,
-        key=f"{key_prefix}_usd_manual_chk",
-    )
-
-    if manual_usd_override:
-        usd_val = st.number_input(
-            "Manual Amount in USD ($)",
-            min_value=0.0,
-            value=auto_usd,
-            step=10.0,
-            format="%.2f",
-            key=f"{key_prefix}_usd_manual_val",
-        )
-    else:
-        usd_val = auto_usd
-        st.caption(
-            f"Auto-calculated USD: **{format_usd(usd_val)}** "
-            f"(approx. **${round(usd_val):,}**) at {rate_val:,.0f} TSH/$1"
-        )
-
-    return usd_val, tsh_val
+    return round(float(usd_val), 2)
 
 
 # --- ALTERNATING MONTH ROW SHADING ---
@@ -285,13 +246,13 @@ h_col1, h_col2 = st.columns([1, 10])
 with h_col1:
     st.markdown(AIRCRAFT_SVG, unsafe_allow_html=True)
 with h_col2:
-    st.title("AeroLedger303KA")
+    st.title("AeroLedger303")
     status_badge = (
         "🟢 Cloud Google Sheets Sync Active"
         if CLOUD_ACTIVE
         else "🟡 Local Session Mode (Connect Google Sheets Secrets for Cloud Sync)"
     )
-    st.caption(f"Aviation Ledger (USD) | {status_badge}")
+    st.caption(f"Aviation Ledger (USD Only) | {status_badge}")
 
 # --- NAVIGATION & SIDEBAR QUICK TOTALS ---
 menu = st.sidebar.radio(
@@ -394,7 +355,7 @@ if menu == "📊 Executive Dashboard":
     st.download_button(
         label="📥 Download Complete Excel Backup (.xlsx)",
         data=excel_buffer.getvalue(),
-        file_name=f"AeroLedger303KA_{report_period}_Report_{start_filter}_to_{end_filter}.xlsx",
+        file_name=f"AeroLedger303_{report_period}_Report_{start_filter}_to_{end_filter}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         use_container_width=True,
     )
@@ -420,6 +381,78 @@ if menu == "📊 Executive Dashboard":
         }
     ).set_index("Type")
     st.bar_chart(overview_df)
+
+    st.subheader("✈️ Expenses by Category Breakdown (USD)")
+    tracked_categories = [
+        "Puma Energy Fuel Credit Card",
+        "Aircraft Fuel",
+        "Maintenance & Spare Parts",
+        "Crew Salaries & Night Stop Allowance",
+        "Hotel for Staff",
+        "Landing Fee",
+        "Parking Fee",
+        "Departure Tax for Passengers",
+        "Airspace Entry Permit Fee",
+        "Ground Handling / Ramp Fee",
+        "Navigation Fee",
+        "Security Fee",
+        "Office Rent",
+        "Hangar Rent",
+        "Other Operational Expense",
+    ]
+    exp_cat_totals = {cat: 0.0 for cat in tracked_categories}
+    if not st.session_state.expense_df.empty:
+        exp_tmp = st.session_state.expense_df.copy()
+        exp_tmp["USD_num"] = pd.to_numeric(exp_tmp["USD ($)"], errors="coerce").fillna(
+            0.0
+        )
+        grouped_exp = exp_tmp.groupby("Category")["USD_num"].sum()
+        for cat, amt in grouped_exp.items():
+            # Map legacy/alias names cleanly without combining fees
+            if cat == "Crew Salaries & Night Stop Allowances":
+                mapped_cat = "Crew Salaries & Night Stop Allowance"
+            elif cat == "Navigation & Safety Fees":
+                mapped_cat = "Navigation Fee"
+            elif cat == "Office & Hangar Rent":
+                mapped_cat = "Office Rent"
+            else:
+                mapped_cat = cat
+            exp_cat_totals[mapped_cat] = exp_cat_totals.get(mapped_cat, 0.0) + float(amt)
+
+    if ins_usd > 0:
+        exp_cat_totals["Aircraft Insurance"] = float(ins_usd)
+
+    breakdown_df = pd.DataFrame(
+        [
+            {"Category": cat, "USD ($)": round(amt, 2)}
+            for cat, amt in exp_cat_totals.items()
+        ]
+    ).set_index("Category")
+    st.bar_chart(breakdown_df)
+
+    key_fee_cols = st.columns(4)
+    key_fee_cols[0].metric(
+        "Landing Fee", format_usd(exp_cat_totals["Landing Fee"])
+    )
+    key_fee_cols[1].metric(
+        "Parking Fee", format_usd(exp_cat_totals["Parking Fee"])
+    )
+    key_fee_cols[2].metric(
+        "Departure Tax",
+        format_usd(exp_cat_totals["Departure Tax for Passengers"]),
+    )
+    key_fee_cols[3].metric(
+        "Airspace Entry Permit",
+        format_usd(exp_cat_totals["Airspace Entry Permit Fee"]),
+    )
+
+    breakdown_table = pd.DataFrame(
+        [
+            {"Category": cat, "Total (USD)": format_usd(amt)}
+            for cat, amt in exp_cat_totals.items()
+        ]
+    )
+    st.dataframe(breakdown_table, use_container_width=True, hide_index=True)
 
     petty_bal = (
         float(
@@ -449,7 +482,7 @@ if menu == "📊 Executive Dashboard":
 # 2. INCOME & REVENUE ENTRY
 # ==============================================================================
 elif menu == "💰 Income & Revenue Entry":
-    st.header("💰 Add Income / Charter Revenue (TSH → USD)")
+    st.header("💰 Add Income / Charter Revenue (USD)")
     c1, c2, c3, c4 = st.columns(4)
     now_dt = datetime.now()
     entry_date = c1.date_input("Transaction Date", value=now_dt.date())
@@ -472,15 +505,10 @@ elif menu == "💰 Income & Revenue Entry":
     route = r_col1.text_input("Route (e.g., DAR - JRO - DAR)")
     client = r_col2.text_input("Client / Charter Broker Name")
 
-    u_val, tsh_val = usd_amount_widget("inc")
+    u_val = usd_amount_widget("inc", label="Amount in USD ($)")
     att_str = attachment_widget("inc")
 
     if st.button("💾 Save Income Entry", use_container_width=True):
-        client_display = (
-            f"{client} (TSH {tsh_val:,.0f})"
-            if client and tsh_val > 0
-            else (f"TSH {tsh_val:,.0f}" if tsh_val > 0 else client)
-        )
         new_row = pd.DataFrame(
             [[
                 str(entry_date),
@@ -488,8 +516,8 @@ elif menu == "💰 Income & Revenue Entry":
                 aircraft,
                 source,
                 route.strip(),
-                client_display,
-                round(u_val, 2),
+                client.strip(),
+                u_val,
                 att_str,
             ]],
             columns=INCOME_COLS,
@@ -500,9 +528,7 @@ elif menu == "💰 Income & Revenue Entry":
         st.session_state.income_df = sync_sheet(
             "Income", st.session_state.income_df
         )
-        st.success(
-            f"Income saved: TSH {tsh_val:,.0f} → {format_usd(round(u_val, 2))}!"
-        )
+        st.success(f"Income saved: {format_usd(u_val)}!")
 
     st.subheader("Recorded Income")
     st.dataframe(
@@ -514,7 +540,7 @@ elif menu == "💰 Income & Revenue Entry":
 # 3. OPERATING EXPENSES ENTRY
 # ==============================================================================
 elif menu == "🧾 Operating Expenses Entry":
-    st.header("🧾 Add Operating Expense (TSH → USD)")
+    st.header("🧾 Add Operating Expense (USD)")
 
     c1, c2, c3 = st.columns(3)
     now_dt = datetime.now()
@@ -528,11 +554,17 @@ elif menu == "🧾 Operating Expenses Entry":
             "Puma Energy Fuel Credit Card",
             "Aircraft Fuel",
             "Maintenance & Spare Parts",
-            "Crew Salaries & Night Stop Allowances",
+            "Crew Salaries & Night Stop Allowance",
             "Hotel for Staff",
-            "Landing, Parking & Passenger Departure Tax",
-            "Navigation & Safety Fees",
-            "Office & Hangar Rent",
+            "Landing Fee",
+            "Parking Fee",
+            "Departure Tax for Passengers",
+            "Airspace Entry Permit Fee",
+            "Ground Handling / Ramp Fee",
+            "Navigation Fee",
+            "Security Fee",
+            "Office Rent",
+            "Hangar Rent",
             "Other Operational Expense",
         ],
     )
@@ -572,7 +604,7 @@ elif menu == "🧾 Operating Expenses Entry":
             ],
         )
         agent_branch = st.text_input("MRO / Agent / Branch")
-    elif category == "Crew Salaries & Night Stop Allowances":
+    elif category == "Crew Salaries & Night Stop Allowance":
         crew_sub = st.selectbox(
             "Crew Subsection",
             [
@@ -605,39 +637,83 @@ elif menu == "🧾 Operating Expenses Entry":
         staff_names = st.text_input("Staff / Crew Names & Location")
         agent_branch = st.text_input("Hotel / Agent / Branch")
         sub_detail = f"Hotel for Staff ({nights} nights) - {staff_names}"
-    elif category == "Landing, Parking & Passenger Departure Tax":
-        sub_detail = st.selectbox(
-            "Airport & Passenger Fee Subsection",
-            [
-                "Landing Fee",
-                "Aircraft Parking Fee",
-                "Landing Fee + Parking Fee",
-                "Departure Tax for Passengers",
-                "Ground Handling / Ramp Fee",
-            ],
+    elif category == "Landing Fee":
+        l1, l2 = st.columns(2)
+        airport_code = l1.text_input("Airport / ICAO Code (e.g., HTDA / HTKJ)")
+        agent_branch = l2.text_input("Airport / Handling Agent / Branch")
+        sub_detail = (
+            f"Landing Fee — {airport_code.strip()}"
+            if airport_code.strip()
+            else "Landing Fee"
         )
-        agent_branch = st.text_input("Airport / Handling Agent / Branch")
-    elif category == "Navigation & Safety Fees":
-        sub_detail = st.selectbox(
-            "Navigation & Safety Subsection",
-            [
-                "En-Route Navigation Fee",
-                "Terminal / Approach Charge",
-                "Safety Fees (NCAA / TCAA / CAA)",
-                "Overflight Permit Fee",
-            ],
+    elif category == "Parking Fee":
+        pk1, pk2, pk3 = st.columns(3)
+        airport_code = pk1.text_input("Airport / ICAO Code (e.g., HTDA / HTKJ)")
+        parking_hours = pk2.number_input("Parking Hours", min_value=0.0, step=1.0)
+        agent_branch = pk3.text_input("Airport / Handling Agent / Branch")
+        airport_str = f" — {airport_code.strip()}" if airport_code.strip() else ""
+        sub_detail = f"Parking Fee{airport_str} ({parking_hours} hrs)"
+    elif category == "Departure Tax for Passengers":
+        dt1, dt2, dt3 = st.columns(3)
+        pax_count = dt1.number_input("Number of Passengers", min_value=0, step=1)
+        airport_code = dt2.text_input("Departure Airport / ICAO Code")
+        agent_branch = dt3.text_input("Authority / Handling Agent / Branch")
+        airport_str = f" — {airport_code.strip()}" if airport_code.strip() else ""
+        sub_detail = f"Departure Tax for Passengers{airport_str} ({pax_count} pax)"
+    elif category == "Airspace Entry Permit Fee":
+        ae1, ae2, ae3 = st.columns(3)
+        fir_country = ae1.text_input("FIR / Country / Region")
+        permit_ref = ae2.text_input("Permit Reference #")
+        agent_branch = ae3.text_input("Authority / Permit Agent / Branch")
+        parts = [p.strip() for p in [fir_country, permit_ref] if p.strip()]
+        sub_detail = (
+            f"Airspace Entry Permit Fee — {' | '.join(parts)}"
+            if parts
+            else "Airspace Entry Permit Fee"
         )
-        agent_branch = st.text_input("Authority / Agent / Branch")
-    elif category == "Office & Hangar Rent":
-        sub_detail = st.selectbox(
-            "Rent Subsection",
-            [
-                "Head Office Monthly Rent",
-                "Airport Hangar / Apron Rent",
-                "Office Utilities & Internet",
-            ],
+    elif category == "Ground Handling / Ramp Fee":
+        gh1, gh2 = st.columns(2)
+        airport_code = gh1.text_input("Airport / ICAO Code")
+        agent_branch = gh2.text_input("Ground Handling Agent / Branch")
+        sub_detail = (
+            f"Ground Handling / Ramp Fee — {airport_code.strip()}"
+            if airport_code.strip()
+            else "Ground Handling / Ramp Fee"
         )
-        agent_branch = st.text_input("Property / Landlord / Branch")
+    elif category == "Navigation Fee":
+        nv1, nv2 = st.columns(2)
+        nav_type = nv1.selectbox(
+            "Navigation Fee Type",
+            ["En-Route Navigation Fee", "Terminal / Approach Charge"],
+        )
+        agent_branch = nv2.text_input("Authority / Agent / Branch")
+        sub_detail = nav_type
+    elif category == "Security Fee":
+        sf1, sf2 = st.columns(2)
+        sec_authority = sf1.text_input("Authority / Airport (e.g., TCAA / JNIA)")
+        agent_branch = sf2.text_input("Security Agent / Branch")
+        sub_detail = (
+            f"Security Fee — {sec_authority.strip()}"
+            if sec_authority.strip()
+            else "Security Fee"
+        )
+    elif category == "Office Rent":
+        or1, or2 = st.columns(2)
+        office_detail = or1.selectbox(
+            "Office Rent Subsection",
+            ["Head Office Monthly Rent", "Office Utilities & Internet"],
+        )
+        agent_branch = or2.text_input("Property / Landlord / Branch")
+        sub_detail = office_detail
+    elif category == "Hangar Rent":
+        hr1, hr2 = st.columns(2)
+        hangar_loc = hr1.text_input("Hangar / Apron Location")
+        agent_branch = hr2.text_input("Property / Landlord / Branch")
+        sub_detail = (
+            f"Hangar Rent — {hangar_loc.strip()}"
+            if hangar_loc.strip()
+            else "Hangar Rent"
+        )
     else:
         sub_detail = st.text_input("Specify Expense Details")
         agent_branch = st.text_input("Agent / Branch / Vendor")
@@ -646,22 +722,19 @@ elif menu == "🧾 Operating Expenses Entry":
         "Aircraft Registration or Office / Card Reference (e.g., 5H-XXX / Puma Card #)"
     )
 
-    u_val, tsh_val = usd_amount_widget("exp")
+    u_val = usd_amount_widget("exp", label="Expense Amount in USD ($)")
     att_str = attachment_widget("exp")
 
     if st.button("💾 Save Expense Entry", use_container_width=True):
-        final_sub_detail = (
-            f"{sub_detail} | TSH {tsh_val:,.0f}" if tsh_val > 0 else sub_detail
-        )
         new_row = pd.DataFrame(
             [[
                 str(exp_date),
                 exp_time.strftime("%H:%M"),
                 category,
-                final_sub_detail,
+                sub_detail,
                 ac_or_prop,
                 agent_branch,
-                round(u_val, 2),
+                u_val,
                 att_str,
             ]],
             columns=EXPENSE_COLS,
@@ -672,9 +745,7 @@ elif menu == "🧾 Operating Expenses Entry":
         st.session_state.expense_df = sync_sheet(
             "Expenses", st.session_state.expense_df
         )
-        st.success(
-            f"Expense saved: TSH {tsh_val:,.0f} → {format_usd(round(u_val, 2))}!"
-        )
+        st.success(f"Expense saved: {format_usd(u_val)}!")
 
     st.subheader("Recorded Expenses")
     st.dataframe(
@@ -683,96 +754,173 @@ elif menu == "🧾 Operating Expenses Entry":
     )
 
 # ==============================================================================
-# 4. EDIT OR DELETE INCOME & EXPENSES BY ROW NUMBER
+# 4. EDIT OR DELETE ANY ENTRY
 # ==============================================================================
 elif menu == "✏️ Edit / Delete Entries":
-    st.header("✏️ Edit or Delete Income & Expenses by Row Number")
+    st.header("✏️ Edit or Delete Existing Transactions")
     st.info(
-        "Choose Income Ledger or Expenses Ledger, check the Row # in the table"
-        " below, and enter the Row # to edit or delete."
+        "Filter by keyword or date range to quickly find any entry—even with "
+        "10,000+ rows. Click directly inside any cell to edit it, or check the "
+        "**Delete** box to remove a row, then click **Save All Changes**."
     )
 
     target_ledger = st.selectbox(
-        "Choose Ledger",
-        ["Income Ledger", "Expenses Ledger"],
+        "Choose Ledger to Edit",
+        ["Expenses Ledger", "Income Ledger", "Insurance Policies"],
         key="edit_target_ledger",
     )
 
-    if target_ledger == "Income Ledger":
-        df_edit = st.session_state.income_df.reset_index(drop=True).copy()
+    if target_ledger == "Expenses Ledger":
+        df_master = st.session_state.expense_df.reset_index(drop=True).copy()
+        tab_key = "Expenses"
+        state_key = "expense_df"
+    elif target_ledger == "Income Ledger":
+        df_master = st.session_state.income_df.reset_index(drop=True).copy()
         tab_key = "Income"
         state_key = "income_df"
     else:
-        df_edit = st.session_state.expense_df.reset_index(drop=True).copy()
-        tab_key = "Expenses"
-        state_key = "expense_df"
+        df_master = st.session_state.insurance_df.reset_index(drop=True).copy()
+        tab_key = "Insurance"
+        state_key = "insurance_df"
 
-    if df_edit.empty:
-        st.warning(f"No entries recorded in {target_ledger} yet.")
+    if df_master.empty:
+        st.warning("No entries recorded in this ledger yet.")
     else:
-        display_df = df_edit.copy()
-        display_df.insert(0, "Row #", range(1, len(display_df) + 1))
-        st.dataframe(
-            style_alternating_months(display_df),
-            use_container_width=True,
-            hide_index=True,
+        date_col = "Date" if "Date" in df_master.columns else "Start Date"
+
+        # --- SMART SEARCH & DATE RANGE FILTER ---
+        fc1, fc2, fc3 = st.columns([2, 1, 1])
+        search_query = fc1.text_input(
+            "🔍 Search (Aircraft, Route, Client, Vendor, Amount, Details...)",
+            placeholder="Type to filter instantly...",
+            key=f"edit_search_{tab_key}",
         )
 
-        row_num = st.number_input(
-            "Enter Row # to Edit or Delete",
-            min_value=1,
-            max_value=len(df_edit),
-            value=1,
-            step=1,
-            key=f"row_num_input_{tab_key}",
+        parsed_dates = pd.to_datetime(df_master[date_col], errors="coerce").dropna()
+        if not parsed_dates.empty:
+            min_d = parsed_dates.min().date()
+            max_d = parsed_dates.max().date()
+            default_start = max(min_d, max_d - timedelta(days=30))
+        else:
+            min_d = date.today() - timedelta(days=30)
+            max_d = date.today()
+            default_start = min_d
+
+        filter_from = fc2.date_input(
+            "From Date",
+            value=default_start,
+            key=f"edit_from_{tab_key}",
         )
-        row_idx = int(row_num) - 1
+        filter_to = fc3.date_input(
+            "To Date",
+            value=max_d,
+            key=f"edit_to_{tab_key}",
+        )
 
-        st.subheader(f"Editing Row #{row_num}")
-        updated_values = {}
-        for col_name in df_edit.columns.tolist():
-            current_val = str(df_edit.loc[row_idx, col_name])
-            w_key = f"ed_{tab_key}_{row_num}_{col_name}"
-            if col_name in ["Date", "Start Date", "End Date"]:
-                try:
-                    d_obj = pd.to_datetime(current_val).date()
-                except Exception:
-                    d_obj = date.today()
-                updated_values[col_name] = str(
-                    st.date_input(f"Edit {col_name}", value=d_obj, key=w_key)
-                )
-            elif col_name == "USD ($)":
-                try:
-                    f_val = float(current_val)
-                except Exception:
-                    f_val = 0.0
-                updated_values[col_name] = st.number_input(
-                    f"Edit {col_name}", value=f_val, format="%.2f", key=w_key
-                )
-            else:
-                updated_values[col_name] = st.text_input(
-                    f"Edit {col_name}", value=current_val, key=w_key
+        show_all = st.checkbox(
+            "Ignore date filter (search across ALL dates)",
+            value=bool(search_query.strip()),
+            key=f"edit_show_all_{tab_key}",
+        )
+
+        df_filtered = df_master.copy()
+        df_filtered["_RowID"] = df_filtered.index
+
+        if not show_all:
+            df_filtered = df_filtered[
+                (df_filtered[date_col].astype(str) >= str(filter_from))
+                & (df_filtered[date_col].astype(str) <= str(filter_to))
+            ]
+
+        if search_query.strip():
+            q = search_query.strip().lower()
+            mask = df_filtered.drop(columns=["_RowID"]).apply(
+                lambda row: row.astype(str).str.lower().str.contains(q, na=False).any(),
+                axis=1,
+            )
+            df_filtered = df_filtered[mask]
+
+        st.caption(
+            f"Showing **{len(df_filtered):,}** of **{len(df_master):,}** total entries."
+        )
+
+        if df_filtered.empty:
+            st.warning(
+                "No matching entries found. Try clearing the search or expanding the date range."
+            )
+        else:
+            editor_df = df_filtered.copy()
+            editor_df.insert(0, "Delete", False)
+
+            col_config = {
+                "Delete": st.column_config.CheckboxColumn(
+                    "Delete?",
+                    help="Check to permanently delete this row when saving",
+                    default=False,
+                ),
+                "_RowID": st.column_config.NumberColumn(
+                    "ID",
+                    disabled=True,
+                ),
+            }
+            if "USD ($)" in editor_df.columns:
+                editor_df["USD ($)"] = pd.to_numeric(
+                    editor_df["USD ($)"], errors="coerce"
+                ).fillna(0.0)
+                col_config["USD ($)"] = st.column_config.NumberColumn(
+                    "USD ($)",
+                    format="$%.2f",
                 )
 
-        b1, b2 = st.columns(2)
-        if b1.button("✅ Save Edited Changes", use_container_width=True):
-            for k, v in updated_values.items():
-                df_edit.loc[row_idx, k] = v
-            st.session_state[state_key] = sync_sheet(tab_key, df_edit)
-            st.success(f"Row #{row_num} updated and synced to Google Sheets!")
-            st.rerun()
+            edited_df = st.data_editor(
+                editor_df,
+                column_config=col_config,
+                use_container_width=True,
+                hide_index=True,
+                num_rows="fixed",
+                key=f"data_editor_{tab_key}_{filter_from}_{filter_to}_{search_query}_{show_all}",
+            )
 
-        if b2.button("🗑️ Delete This Entry Permanently", use_container_width=True):
-            df_edit = df_edit.drop(index=row_idx).reset_index(drop=True)
-            st.session_state[state_key] = sync_sheet(tab_key, df_edit)
-            st.warning(f"Row #{row_num} deleted and synced to Google Sheets.")
-            st.rerun()
+            col_save, col_info = st.columns([1.5, 2.5])
+            rows_to_delete = edited_df[edited_df["Delete"] == True]["_RowID"].tolist()
+
+            if col_save.button(
+                "💾 Save All Changes & Sync to Google Sheets",
+                use_container_width=True,
+                type="primary",
+            ):
+                rows_to_keep = edited_df[edited_df["Delete"] == False]
+                data_cols = list(df_master.columns)
+
+                for _, r in rows_to_keep.iterrows():
+                    orig_idx = int(r["_RowID"])
+                    for c in data_cols:
+                        df_master.loc[orig_idx, c] = r[c]
+
+                if rows_to_delete:
+                    df_master = df_master.drop(index=rows_to_delete).reset_index(drop=True)
+
+                st.session_state[state_key] = sync_sheet(tab_key, df_master)
+                if rows_to_delete:
+                    st.success(
+                        f"Saved changes and deleted {len(rows_to_delete)} row(s). "
+                        "Ledger synced to Google Sheets!"
+                    )
+                else:
+                    st.success("All inline edits saved and synced to Google Sheets!")
+                st.rerun()
+
+            if rows_to_delete:
+                col_info.warning(
+                    f"⚠️ **{len(rows_to_delete)} row(s)** marked for deletion. "
+                    "Click **Save All Changes** to confirm."
+                )
 
 # ==============================================================================
 # 5. AIRCRAFT INSURANCE & RENEWAL ALERTS
 # ==============================================================================
 elif menu == "🛡️ Aircraft Insurance & Alerts":
-    st.header("🛡️ Aircraft Insurance Policies & Renewal Alerts (TSH → USD)")
+    st.header("🛡️ Aircraft Insurance Policies & Renewal Alerts (USD)")
     c1, c2 = st.columns(2)
     ac = c1.text_input("Aircraft Registration")
     insurer = c2.text_input("Insurance Company")
@@ -780,22 +928,17 @@ elif menu == "🛡️ Aircraft Insurance & Alerts":
     s_date = c3.date_input("Policy Start Date")
     e_date = c4.date_input("Policy End Date (Renewal Due)")
 
-    u_val, tsh_val = usd_amount_widget("ins")
+    u_val = usd_amount_widget("ins", label="Policy Premium in USD ($)")
     att_str = attachment_widget("ins")
 
     if st.button("💾 Save Insurance Policy", use_container_width=True):
-        insurer_display = (
-            f"{insurer} (TSH {tsh_val:,.0f})"
-            if insurer and tsh_val > 0
-            else (f"TSH {tsh_val:,.0f}" if tsh_val > 0 else insurer)
-        )
         new_row = pd.DataFrame(
             [[
-                ac,
-                insurer_display,
+                ac.strip(),
+                insurer.strip(),
                 str(s_date),
                 str(e_date),
-                round(u_val, 2),
+                u_val,
                 att_str,
             ]],
             columns=INSURANCE_COLS,
@@ -806,9 +949,7 @@ elif menu == "🛡️ Aircraft Insurance & Alerts":
         st.session_state.insurance_df = sync_sheet(
             "Insurance", st.session_state.insurance_df
         )
-        st.success(
-            f"Insurance policy saved: TSH {tsh_val:,.0f} → {format_usd(round(u_val, 2))}!"
-        )
+        st.success(f"Insurance policy saved: {format_usd(u_val)}!")
 
     st.dataframe(st.session_state.insurance_df, use_container_width=True)
 
@@ -816,7 +957,7 @@ elif menu == "🛡️ Aircraft Insurance & Alerts":
 # 6. PETTY CASH TRACKER
 # ==============================================================================
 elif menu == "💵 Petty Cash Tracker":
-    st.header("💵 Petty Cash Flow (TSH → USD)")
+    st.header("💵 Petty Cash Flow (USD)")
     c1, c2, c3 = st.columns(3)
     now_dt = datetime.now()
     p_date = c1.date_input("Date")
@@ -825,47 +966,40 @@ elif menu == "💵 Petty Cash Tracker":
     )
     p_desc = c3.text_input("Description")
 
-    c_rate_p, _ = st.columns([1, 3])
-    petty_rate = c_rate_p.number_input(
-        "Rate (TSH / $1)",
-        min_value=1.0,
-        value=DEFAULT_TSH_PER_USD,
-        step=50.0,
-        format="%.0f",
-        key="petty_fx_rate",
-    )
-
     c4, c5 = st.columns(2)
-    inflow_tsh = c4.number_input(
-        "Cash Inflow (TSH)", min_value=0.0, step=50000.0, format="%.0f"
+    inflow = round(
+        float(
+            c4.number_input(
+                "Cash Inflow (USD)", min_value=0.0, step=50.0, format="%.2f"
+            )
+        ),
+        2,
     )
-    outflow_tsh = c5.number_input(
-        "Cash Outflow (TSH)", min_value=0.0, step=50000.0, format="%.0f"
-    )
-
-    inflow = round(inflow_tsh / petty_rate, 2) if petty_rate > 0 else 0.0
-    outflow = round(outflow_tsh / petty_rate, 2) if petty_rate > 0 else 0.0
-    st.caption(
-        f"Converted Inflow: **{format_usd(inflow)}** | Converted Outflow: **{format_usd(outflow)}**"
+    outflow = round(
+        float(
+            c5.number_input(
+                "Cash Outflow (USD)", min_value=0.0, step=50.0, format="%.2f"
+            )
+        ),
+        2,
     )
 
     if st.button("💾 Add Petty Cash Entry"):
         prev_bal = (
-            float(st.session_state.petty_df["Balance (USD)"].iloc[-1])
+            float(
+                pd.to_numeric(
+                    st.session_state.petty_df["Balance (USD)"], errors="coerce"
+                ).iloc[-1]
+            )
             if not st.session_state.petty_df.empty
             else 0.0
         )
         new_bal = round(prev_bal + inflow - outflow, 2)
-        desc_with_tsh = (
-            f"{p_desc} (In: TSH {inflow_tsh:,.0f}, Out: TSH {outflow_tsh:,.0f})"
-            if (inflow_tsh > 0 or outflow_tsh > 0)
-            else p_desc
-        )
         new_row = pd.DataFrame(
             [[
                 str(p_date),
                 p_time.strftime("%H:%M"),
-                desc_with_tsh,
+                p_desc.strip(),
                 inflow,
                 outflow,
                 new_bal,
@@ -907,4 +1041,3 @@ elif menu == "📂 View & Download Attachments":
             )
             if fname.lower().endswith((".png", ".jpg", ".jpeg")):
                 st.image(fbytes, width=300)
-    
