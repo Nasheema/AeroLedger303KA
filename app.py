@@ -15,7 +15,7 @@ AIRCRAFT_SVG = """
 """
 
 st.set_page_config(
-    page_title="AeroLedger303",
+    page_title="AeroLedger303KA",
     page_icon="✈️",
     layout="wide",
 )
@@ -40,7 +40,7 @@ if not st.session_state.authenticated:
             unsafe_allow_html=True,
         )
         st.markdown(
-            "<h2 style='text-align:center; color:#065F46;'>AeroLedger303</h2>",
+            "<h2 style='text-align:center; color:#065F46;'>AeroLedger303KA</h2>",
             unsafe_allow_html=True,
         )
         st.info("Private Executive Financial Suite — Authorized Entry Only")
@@ -246,7 +246,7 @@ h_col1, h_col2 = st.columns([1, 10])
 with h_col1:
     st.markdown(AIRCRAFT_SVG, unsafe_allow_html=True)
 with h_col2:
-    st.title("AeroLedger303")
+    st.title("AeroLedger303KA")
     status_badge = (
         "🟢 Cloud Google Sheets Sync Active"
         if CLOUD_ACTIVE
@@ -355,7 +355,7 @@ if menu == "📊 Executive Dashboard":
     st.download_button(
         label="📥 Download Complete Excel Backup (.xlsx)",
         data=excel_buffer.getvalue(),
-        file_name=f"AeroLedger303_{report_period}_Report_{start_filter}_to_{end_filter}.xlsx",
+        file_name=f"AeroLedger303KA_{report_period}_Report_{start_filter}_to_{end_filter}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         use_container_width=True,
     )
